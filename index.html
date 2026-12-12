@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>AR DUEL</title>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b1220; color: #fff;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+  -webkit-user-select: none; user-select: none; touch-action: none; overscroll-behavior: none; }
+body { position: fixed; top: 0; left: 0; right: 0; bottom: 0; }
+
+/* 카메라 배경 */
+#cam { position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; background: #0b1220; transition: transform .12s ease-out; }
+
+/* ===== HUD ===== */
+#hud { display: none; }
+.tg { position: fixed; display: none; border: 2px solid rgba(90,220,255,.9); border-radius: 8px; z-index: 5; pointer-events: none; }
+.tg.lock { border-color: #ff4d4d; }
+#hurt { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 14; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse at center, rgba(255,0,0,.18) 0%, rgba(255,0,0,.62) 100%); }
+
+#cross { position: fixed; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; color: #fff; z-index: 12;
+  pointer-events: none; filter: drop-shadow(0 0 2px #000); transition: width .1s, height .1s, margin .1s, transform .08s; }
+#cross.ads { width: 36px; height: 36px; margin: -18px 0 0 -18px; }
+#cross.lock { color: #ff4d4d; }
+#cross.hit { color: #ffe14d; transform: rotate(45deg) scale(1.3); }
+
+#gunWrap { position: fixed; left: 50%; bottom: -6px; width: min(30vw, 30vh); transform: translateX(-50%); transform-origin: 50% 100%;
+  z-index: 10; pointer-events: none; transition: transform .12s ease-out; }
+#gunWrap.ads { transform: translateX(-50%) scale(1.18); }
+#gunWrap.kick { animation: kick .16s ease-out; }
+@keyframes kick {
+  0% { transform: translateX(-50%) translateY(0) rotate(0deg); }
+  35% { transform: translateX(-50%) translateY(18px) rotate(-4deg); }
+  100% { transform: translateX(-50%) translateY(0) rotate(0deg); }
+}
+#gun { display: block; width: 100%; height: auto; filter: drop-shadow(0 4px 10px rgba(0,0,0,.6)); }
+#flash { position: absolute; left: 15%; top: -22%; width: 70%; padding-top: 70%; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, rgba(255,255,225,1) 0%, rgba(255,190,60,.9) 35%, rgba(255,120,0,0) 70%); }
+#flash.on { opacity: 1; }
+
+#topL { position: fixed; left: calc(10px + env(safe-area-inset-left)); top: calc(8px + env(safe-area-inset-top)); display: flex; align-items: center; z-index: 20; }
+#btnMenu { width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.8); background: rgba(0,0,0,.35);
+  display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 13px; letter-spacing: 2px; padding-left: 2px; }
+#timer { margin-left: 8px; font-weight: 800; font-size: 16px; text-shadow: 0 1px 3px #000; }
+
+#topC { position: fixed; left: 50%; top: calc(8px + env(safe-area-inset-top)); transform: translateX(-50%); text-align: center; z-index: 12; pointer-events: none; }
+#score { font-weight: 800; font-size: 14px; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+#oppWrap { width: 130px; height: 8px; margin: 5px auto 0; border: 1.5px solid rgba(255,255,255,.85); border-radius: 5px; background: rgba(0,0,0,.4); overflow: hidden; }
+#oppFill { height: 100%; width: 100%; background: #f87171; transition: width .15s; }
+
+#ammoTxt { position: fixed; right: calc(14px + env(safe-area-inset-right)); top: calc(6px + env(safe-area-inset-top)); font-size: 26px; font-weight: 900;
+  text-shadow: 0 2px 4px #000; z-index: 12; pointer-events: none; }
+#ammoSeg { position: fixed; right: calc(16px + env(safe-area-inset-right)); top: calc(44px + env(safe-area-inset-top)); width: 12px;
+  display: flex; flex-direction: column-reverse; z-index: 12; pointer-events: none; }
+#ammoSeg i { display: block; height: 6px; margin-top: 3px; border-radius: 2px; background: #fff; }
+#ammoSeg i.off { opacity: .22; }
+
+#hpWrap { position: fixed; left: calc(12px + env(safe-area-inset-left)); top: 50%; width: 10px; height: 36vh; margin-top: -18vh;
+  border: 1.5px solid rgba(255,255,255,.85); border-radius: 6px; background: rgba(0,0,0,.4); overflow: hidden; z-index: 12; pointer-events: none; }
+#hpFill { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: #4ade80; transition: height .15s; }
+#hpTxt { position: fixed; left: calc(8px + env(safe-area-inset-left)); top: calc(50% - 18vh - 22px); font-weight: 800; font-size: 13px;
+  text-shadow: 0 1px 3px #000; z-index: 12; pointer-events: none; }
+
+#hint, #toast { position: fixed; left: 0; right: 0; text-align: center; font-weight: 800; letter-spacing: 1px; text-shadow: 0 2px 4px #000; z-index: 12; pointer-events: none; }
+#hint { top: calc(54px + env(safe-area-inset-top)); font-size: 17px; animation: blink 1s infinite; }
+#toast { top: calc(80px + env(safe-area-inset-top)); font-size: 16px; color: #fde68a; opacity: 0; transition: opacity .2s; }
+#toast.on { opacity: 1; }
+@keyframes blink { 50% { opacity: .35; } }
+
+#scanWrap { display: none; position: fixed; left: 50%; top: calc(50% + 44px); width: 150px; margin-left: -75px; height: 10px;
+  border: 1.5px solid #fff; border-radius: 6px; background: rgba(0,0,0,.4); z-index: 12; pointer-events: none; }
+#scanFill { height: 100%; width: 0; background: #38bdf8; border-radius: 4px; }
+#scanWrap span { position: absolute; left: 0; right: 0; top: 14px; text-align: center; font-size: 12px; font-weight: 800; letter-spacing: 1px; text-shadow: 0 1px 3px #000; }
+
+#bannerWrap { position: fixed; left: 0; right: 0; top: 22%; text-align: center; z-index: 15; pointer-events: none; text-shadow: 0 4px 12px #000; }
+#banner { font-size: 60px; font-weight: 900; letter-spacing: 2px; line-height: 1.1; }
+#bannerSub { font-size: 20px; font-weight: 700; }
+
+#dmgLayer { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 13; pointer-events: none; }
+.dmg { position: absolute; top: 40%; transform: translateX(-50%); font-weight: 900; font-size: 26px; white-space: nowrap;
+  text-shadow: 0 2px 4px #000; animation: rise .8s ease-out forwards; }
+.dmg.head { color: #ffd84a; font-size: 30px; }
+@keyframes rise { from { opacity: 1; margin-top: 0; } to { opacity: 0; margin-top: -70px; } }
+
+.rbtn { position: fixed; z-index: 20; width: 84px; height: 84px; border-radius: 50%; border: 2px solid rgba(255,255,255,.8);
+  background: rgba(255,255,255,.14); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px;
+  letter-spacing: 1px; text-shadow: 0 1px 3px #000; touch-action: none; }
+.rbtn.act { background: rgba(255,255,255,.42); }
+#btnAim { left: calc(18px + env(safe-area-inset-left)); bottom: calc(22px + env(safe-area-inset-bottom)); }
+#btnFire { right: calc(18px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); width: 100px; height: 100px;
+  font-size: 18px; background: rgba(255,60,60,.3); }
+#btnFire.act { background: rgba(255,60,60,.65); }
+#btnReload { right: calc(30px + env(safe-area-inset-right)); bottom: calc(134px + env(safe-area-inset-bottom)); width: 60px; height: 60px; font-size: 10px; }
+#btnScan { display: none; left: calc(30px + env(safe-area-inset-left)); bottom: calc(118px + env(safe-area-inset-bottom)); width: 60px; height: 60px; font-size: 10px; }
+
+/* ===== 메뉴 패널 ===== */
+.panel { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 50; display: none; overflow-y: auto;
+  background: rgba(6,10,18,.8); text-align: center; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+.panel.on { display: flex; }
+.box { margin: auto; padding: 18px; display: flex; flex-direction: column; align-items: center; max-width: 460px; }
+.box > * { margin: 6px 0; }
+h1 { font-size: 40px; letter-spacing: 4px; }
+h2 { font-size: 24px; }
+.sub { opacity: .88; font-size: 14px; line-height: 1.55; }
+.stat { font-size: 13px; opacity: .9; min-height: 18px; }
+.err { color: #fca5a5; }
+.btn { -webkit-appearance: none; appearance: none; border: 1.5px solid rgba(255,255,255,.6); background: rgba(255,255,255,.1); color: #fff;
+  font: inherit; font-weight: 700; font-size: 17px; padding: 12px 22px; border-radius: 12px; min-width: 210px; touch-action: manipulation; }
+.btn.pri { background: #ef4444; border-color: #ef4444; }
+.btn.ghost { border-color: transparent; opacity: .8; }
+.btn:disabled { opacity: .4; }
+.row { display: flex; align-items: center; justify-content: center; }
+.row > * { margin: 0 4px; }
+.row .btn { min-width: 84px; }
+input, select { -webkit-appearance: none; appearance: none; font: inherit; font-size: 18px; padding: 11px 10px; width: 150px; text-align: center;
+  border-radius: 12px; border: 1.5px solid rgba(255,255,255,.6); background: rgba(0,0,0,.45); color: #fff;
+  -webkit-user-select: text; user-select: text; touch-action: manipulation; }
+select option { color: #000; }
+#selTarget { width: 96px; }
+#lobCode { font-size: 60px; font-weight: 900; letter-spacing: 10px; line-height: 1; }
+@media (max-height: 430px) {
+  h1 { font-size: 26px; } h2 { font-size: 19px; }
+  .box { padding: 10px; } .box > * { margin: 4px 0; }
+  .btn { padding: 8px 18px; font-size: 15px; }
+  input, select { padding: 8px; font-size: 16px; }
+  #lobCode { font-size: 40px; }
+}
+</style>
+</head>
+<body>
+
+<video id="cam" autoplay playsinline muted></video>
+
+<!-- ===== 게임 화면(HUD) ===== -->
+<div id="hud">
+  <div id="tgts"></div>
+
+  <div id="gunWrap">
+    <div id="flash"></div>
+    <svg id="gun" viewBox="0 0 200 260" aria-hidden="true">
+      <path d="M46 262 L52 190 Q54 164 80 158 L80 262 Z" fill="#3a3f4a"/>
+      <path d="M154 262 L148 190 Q146 164 120 158 L120 262 Z" fill="#3a3f4a"/>
+      <path d="M80 150 L120 150 L126 262 L74 262 Z" fill="#1b1e24"/>
+      <path d="M72 100 L128 100 L116 34 L84 34 Z" fill="#35c8f5" fill-opacity=".92"/>
+      <rect x="96" y="24" width="8" height="13" rx="2" fill="#ff8a3d"/>
+      <rect x="68" y="96" width="64" height="58" rx="8" fill="#2a2e36"/>
+      <rect x="74" y="102" width="52" height="16" rx="4" fill="#19b4ea"/>
+      <rect x="74" y="84" width="14" height="14" rx="2" fill="#0f1115"/>
+      <rect x="112" y="84" width="14" height="14" rx="2" fill="#0f1115"/>
+      <rect x="92" y="124" width="16" height="22" rx="3" fill="#c8742f"/>
+      <ellipse cx="64" cy="170" rx="16" ry="9" transform="rotate(-25 64 170)" fill="#474d59"/>
+    </svg>
+  </div>
+
+  <div id="hurt"></div>
+
+  <svg id="cross" viewBox="0 0 60 60" aria-hidden="true">
+    <g stroke="currentColor" stroke-width="3" stroke-linecap="round">
+      <line x1="30" y1="4" x2="30" y2="19"/><line x1="30" y1="41" x2="30" y2="56"/>
+      <line x1="4" y1="30" x2="19" y2="30"/><line x1="41" y1="30" x2="56" y2="30"/>
+    </g>
+    <circle cx="30" cy="30" r="2.5" fill="currentColor"/>
+  </svg>
+
+  <div id="topL"><div id="btnMenu">II</div><span id="timer">0:00</span></div>
+  <div id="topC"><div id="score"></div><div id="oppWrap"><div id="oppFill"></div></div></div>
+  <div id="ammoTxt">12/24</div>
+  <div id="ammoSeg"></div>
+  <div id="hpTxt">HP 100</div>
+  <div id="hpWrap"><div id="hpFill"></div></div>
+  <div id="hint"></div>
+  <div id="toast"></div>
+  <div id="scanWrap"><div id="scanFill"></div><span>SCANNING...</span></div>
+  <div id="bannerWrap"><div id="banner"></div><div id="bannerSub"></div></div>
+  <div id="dmgLayer"></div>
+
+  <div id="btnAim" class="rbtn">AIM</div>
+  <div id="btnScan" class="rbtn">AMMO</div>
+  <div id="btnReload" class="rbtn">RELOAD</div>
+  <div id="btnFire" class="rbtn">FIRE</div>
+</div>
+
+<!-- ===== 메인 메뉴 ===== -->
+<div id="pMenu" class="panel on"><div class="box">
+  <h1>AR DUEL</h1>
+  <p class="sub">휴대폰 2대로 하는 카메라 총싸움<br>조준선을 상대 몸에 맞추고 FIRE!</p>
+  <button class="btn pri" id="bHost">방 만들기</button>
+  <div class="row">
+    <input id="inCode" type="text" inputmode="numeric" maxlength="4" placeholder="방 코드 4자리" autocomplete="off">
+    <button class="btn" id="bJoin">참가</button>
+  </div>
+  <button class="btn" id="bSolo">혼자 연습</button>
+  <p class="stat" id="aiStat">라이브러리 불러오는 중…</p>
+  <p class="stat err" id="menuErr"></p>
+</div></div>
+
+<!-- ===== 대기실 ===== -->
+<div id="pLobby" class="panel"><div class="box">
+  <h2 id="lobTitle">방 코드</h2>
+  <div id="lobCode">····</div>
+  <p class="sub" id="lobStat"></p>
+  <div class="row" id="hostOpts">
+    <span class="sub">승리 조건</span>
+    <select id="selTarget"><option value="1">1승</option><option value="3" selected>3승</option><option value="5">5승</option></select>
+  </div>
+  <button class="btn pri" id="bStart" disabled>게임 시작</button>
+  <button class="btn" id="bShare">초대 링크 보내기</button>
+  <button class="btn ghost" id="bLobBack">나가기</button>
+  <p class="sub">AIM: 누르는 동안 2배 줌 · FIRE: 발사 · RELOAD: 재장전<br>탄약이 떨어지면 휴대폰을 바닥 쪽으로 숙여서 탄창을 주우세요.</p>
+</div></div>
+
+<!-- ===== 경기 종료 ===== -->
+<div id="pEnd" class="panel"><div class="box">
+  <h1 id="endTitle">VICTORY</h1>
+  <p class="sub" id="endSub"></p>
+  <button class="btn pri" id="bRematch">다시 하기</button>
+  <button class="btn ghost" id="bEndBack">메뉴로</button>
+</div></div>
+
+<!-- ===== 일시 메뉴 ===== -->
+<div id="pPause" class="panel"><div class="box">
+  <h2>메뉴</h2>
+  <p class="sub">메뉴를 열어도 게임은 멈추지 않아요.</p>
+  <button class="btn pri" id="bResume">계속하기</button>
+  <button class="btn" id="bFull">전체 화면 켜기/끄기</button>
+  <button class="btn ghost" id="bQuit">나가기</button>
+</div></div>
+
+<!-- 외부 라이브러리: 사람 인식(TensorFlow.js + COCO-SSD), 폰끼리 연결(PeerJS) -->
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+
+<script>
+(function () {
+'use strict';
+
+/* ===== 설정값 (취향대로 바꿔도 됨) ===== */
+const CLIP = 12;          // 탄창 1개당 총알 수
+const START_MAGS = 2;     // 시작할 때 예비 탄창 수
+const MAX_MAGS = 3;       // 들고 있을 수 있는 예비 탄창 최대치
+const ZOOM = 2;           // AIM 줌 배율
+const SCAN_SEC = 1.5;     // 탄창 1개를 줍는 데 바닥을 비춰야 하는 시간(초)
+const FIRE_GAP = 240;     // 연사 간격(ms)
+const RELOAD_MS = 1300;   // 재장전 시간(ms)
+const DMG = { head: 40, body: 20, leg: 12 };
+const NS = 'arduel-kr-';  // 방 코드 앞에 붙는 접두어
+/* PC 테스트용 키: Space=발사, Shift=조준, R=재장전, F=탄약 줍기 */
+
+const $ = function (id) { return document.getElementById(id); };
+const sleep = function (ms) { return new Promise(function (res) { setTimeout(res, ms); }); };
+
+const G = {
+  mode: null,            // 'host' | 'guest' | 'solo'
+  phase: 'menu',         // 'menu' | 'lobby' | 'countdown' | 'playing' | 'roundEnd' | 'matchEnd'
+  hp: 100, oppHp: 100, clip: CLIP, mags: START_MAGS,
+  myWins: 0, oppWins: 0, target: 3, kills: 0,
+  reloading: false, aiming: false, lastShot: 0, roundStart: 0, scan: 0
+};
+
+const cam = $('cam'), crossEl = $('cross'), gunEl = $('gunWrap'), flashEl = $('flash'), hurtEl = $('hurt');
+const hintEl = $('hint'), toastEl = $('toast'), scanWrap = $('scanWrap'), scanFill = $('scanFill'), hpFill = $('hpFill');
+const segEls = [], tgEls = [];
+for (let i = 0; i < CLIP; i++) { const s = document.createElement('i'); $('ammoSeg').appendChild(s); segEls.push(s); }
+for (let i = 0; i < 4; i++) { const d = document.createElement('div'); d.className = 'tg'; $('tgts').appendChild(d); tgEls.push(d); }
+
+let cdTimer = null, nextTimer = null, bannerTimer = null, reloadTimer = null, toastTimer = null, joinTimer = null;
+let lastTick = performance.now(), scanShown = false, entering = false, wakeLock = null;
+
+/* ===== 사운드 (파일 없이 즉석 합성) ===== */
+let actx = null;
+function initAudio() {
+  try {
+    if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); }
+    if (actx && actx.state === 'suspended') actx.resume();
+  } catch (e) {}
+}
+function tone(freq, dur, type, vol, slideTo) {
+  if (!actx) return;
+  try {
+    const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur + 0.03);
+  } catch (e) {}
+}
+function noise(dur, vol, cutoff) {
+  if (!actx) return;
+  try {
+    const n = Math.floor(actx.sampleRate * dur), buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+    const src = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+    src.buffer = buf; f.type = 'lowpass'; f.frequency.value = cutoff; g.gain.value = vol;
+    src.connect(f); f.connect(g); g.connect(actx.destination); src.start();
+  } catch (e) {}
+}
+const sfx = {
+  shot: function () { noise(0.22, 0.9, 3200); tone(160, 0.16, 'square', 0.25, 50); },
+  empty: function () { tone(1200, 0.04, 'square', 0.12, 0); },
+  reload: function () { tone(500, 0.05, 'square', 0.12, 0); setTimeout(function () { tone(800, 0.06, 'square', 0.14, 0); }, 900); },
+  hit: function () { tone(1500, 0.07, 'triangle', 0.25, 0); },
+  hurt: function () { tone(110, 0.25, 'sawtooth', 0.35, 55); noise(0.12, 0.4, 900); },
+  pickup: function () { tone(660, 0.08, 'triangle', 0.25, 0); setTimeout(function () { tone(990, 0.12, 'triangle', 0.25, 0); }, 90); },
+  beep: function () { tone(700, 0.12, 'sine', 0.25, 0); },
+  go: function () { tone(1050, 0.3, 'sine', 0.3, 0); },
+  win: function () { tone(523, 0.15, 'triangle', 0.25, 0); setTimeout(function () { tone(784, 0.3, 'triangle', 0.25, 0); }, 150); },
+  lose: function () { tone(300, 0.4, 'sawtooth', 0.2, 90); }
+};
+function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+
+/* ===== 카메라 ===== */
+let camStream = null;
+async function startCamera() {
+  if (camStream) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    throw new Error('HTTPS 주소로 열어야 카메라를 쓸 수 있어요.');
+  }
+  camStream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+  });
+  cam.srcObject = camStream;
+  try { await cam.play(); } catch (e) {}
+  detectLoop();
+}
+function camErrText(e) {
+  const n = e && e.name ? e.name : '';
+  if (n === 'NotAllowedError' || n === 'SecurityError') return '카메라 권한이 거부됐어요. 브라우저 설정에서 카메라를 허용해 주세요.';
+  if (n === 'NotFoundError' || n === 'OverconstrainedError') return '사용할 수 있는 카메라를 찾지 못했어요.';
+  return '카메라를 켤 수 없어요: ' + (e && e.message ? e.message : n);
+}
+
+/* ===== 기울기 센서 (바닥 비추기 감지) ===== */
+let sensorBound = false, sensorOK = false, downness = 0, manualScan = false;
+async function askMotion() {
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      await DeviceOrientationEvent.requestPermission();   // 아이폰은 권한 팝업이 뜸
+    }
+  } catch (e) {}
+  if (sensorBound) return;
+  sensorBound = true;
+  window.addEventListener('deviceorientation', function (ev) {
+    if (typeof ev.beta !== 'number' || typeof ev.gamma !== 'number') return;
+    sensorOK = true;
+    const k = Math.PI / 180;
+    // 후면 카메라가 아래를 향할수록 1에 가까워짐 (세로/가로 모드 공통)
+    downness = Math.cos(ev.beta * k) * Math.cos(ev.gamma * k);
+  });
+}
+
+/* ===== AI 사람 인식 ===== */
+let model = null, modelLoading = false, persons = [], personsAt = 0, detRunning = false;
+const dcv = document.createElement('canvas'), dctx = dcv.getContext('2d');
+function setAi(msg, bad) { const el = $('aiStat'); el.textContent = msg; el.className = bad ? 'stat err' : 'stat'; }
+async function loadModel() {
+  if (model || modelLoading) return;
+  if (typeof cocoSsd === 'undefined') { setAi('AI 라이브러리를 불러오지 못했어요. 인터넷 연결 확인 후 새로고침해 주세요.', true); return; }
+  modelLoading = true;
+  setAi('AI 모델 불러오는 중… (처음엔 시간이 조금 걸려요)', false);
+  try {
+    model = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+    setAi('AI 준비 완료', false);
+  } catch (e) {
+    setAi('AI 모델을 불러오지 못했어요: ' + (e && e.message ? e.message : e), true);
+  }
+  modelLoading = false;
+}
+function zoomNow() { return G.aiming ? ZOOM : 1; }
+function scr() { return { w: cam.clientWidth || window.innerWidth, h: cam.clientHeight || window.innerHeight }; }
+
+// 화면에 보이는 영역만 잘라서 인식 -> 좌표를 "줌 1배 화면 기준 0~1"로 저장
+async function detectLoop() {
+  if (detRunning) return;
+  detRunning = true;
+  for (;;) {
+    const active = model && cam.readyState >= 2 && cam.videoWidth > 0 && (G.phase === 'playing' || G.phase === 'countdown');
+    if (!active) {
+      if (persons.length) { persons = []; drawTargets(); }
+      await sleep(200);
+      continue;
+    }
+    try {
+      const z = zoomNow(), s = scr(), vw = cam.videoWidth, vh = cam.videoHeight;
+      const k = Math.max(s.w / vw, s.h / vh) * z;
+      const rw = s.w / k, rh = s.h / k;
+      const L = 416;
+      const dw = s.w >= s.h ? L : Math.max(64, Math.round(L * s.w / s.h));
+      const dh = s.w >= s.h ? Math.max(64, Math.round(L * s.h / s.w)) : L;
+      if (dcv.width !== dw || dcv.height !== dh) { dcv.width = dw; dcv.height = dh; }
+      dctx.drawImage(cam, (vw - rw) / 2, (vh - rh) / 2, rw, rh, 0, 0, dw, dh);
+      const preds = await model.detect(dcv, 20, 0.4);
+      const out = [];
+      for (let i = 0; i < preds.length; i++) {
+        const p = preds[i];
+        if (p.class !== 'person') continue;
+        const nx = p.bbox[0] / dw, ny = p.bbox[1] / dh;
+        out.push({ x: 0.5 + (nx - 0.5) / z, y: 0.5 + (ny - 0.5) / z, w: p.bbox[2] / dw / z, h: p.bbox[3] / dh / z });
+      }
+      persons = out; personsAt = performance.now();
+      drawTargets();
+      await sleep(15);
+    } catch (e) {
+      console.warn('detect error', e);
+      await sleep(400);
+    }
+  }
+}
+function drawTargets() {
+  const z = zoomNow();
+  let lock = false;
+  for (let i = 0; i < tgEls.length; i++) {
+    const el = tgEls[i], p = persons[i];
+    if (!p) { el.style.display = 'none'; continue; }
+    el.style.display = 'block';
+    el.style.left = ((0.5 + (p.x - 0.5) * z) * 100) + '%';
+    el.style.top = ((0.5 + (p.y - 0.5) * z) * 100) + '%';
+    el.style.width = (p.w * z * 100) + '%';
+    el.style.height = (p.h * z * 100) + '%';
+    const on = p.x <= 0.5 && p.x + p.w >= 0.5 && p.y <= 0.5 && p.y + p.h >= 0.5;
+    el.classList.toggle('lock', on);
+    if (on) lock = true;
+  }
+  crossEl.classList.toggle('lock', lock);
+}
+// 발사 순간 조준점이 사람 박스 안이면 명중. 박스 위쪽=머리, 아래쪽=다리
+function hitTest() {
+  if (performance.now() - personsAt > 700) return null;
+  let px = 0.5, py = 0.5;
+  if (!G.aiming) {   // 조준(AIM) 안 하면 약간 퍼짐
+    const s = scr(), m = Math.min(s.w, s.h), r = Math.random() * 0.03, a = Math.random() * Math.PI * 2;
+    px += Math.cos(a) * r * m / s.w;
+    py += Math.sin(a) * r * m / s.h;
+  }
+  let best = null;
+  for (let i = 0; i < persons.length; i++) {
+    const p = persons[i];
+    if (p.w <= 0 || p.h <= 0) continue;
+    const rx = (px - p.x) / p.w, ry = (py - p.y) / p.h;
+    if (rx < 0 || rx > 1 || ry < 0 || ry > 1) continue;
+    let zone = 'body';
+    if (ry < 0.2 && Math.abs(rx - 0.5) < 0.3) zone = 'head';
+    else if (ry > 0.62) zone = 'leg';
+    if (!best || DMG[zone] > best.dmg) best = { zone: zone, dmg: DMG[zone] };
+  }
+  return best;
+}
+
+/* ===== 네트워크 (PeerJS / WebRTC) ===== */
+let peer = null, conn = null, roomCode = '';
+function send(o) { try { if (conn && conn.open) conn.send(JSON.stringify(o)); } catch (e) { console.warn('send error', e); } }
+function netCleanup() {
+  const c = conn, p = peer;
+  conn = null; peer = null;
+  try { if (c) c.close(); } catch (e) {}
+  try { if (p) p.destroy(); } catch (e) {}
+}
+function hostRoom(attempt) {
+  roomCode = String(1000 + Math.floor(Math.random() * 9000));
+  let p;
+  try { p = new Peer(NS + roomCode); } catch (e) { netError(e); return; }
+  peer = p;
+  p.on('open', function () {
+    if (peer !== p) return;
+    $('lobTitle').textContent = '방 코드';
+    $('lobCode').textContent = roomCode;
+    lobbyWaiting();
+  });
+  p.on('connection', function (c) {
+    if (peer !== p) return;
+    if (conn) {   // 이미 상대가 있으면 거절
+      c.on('open', function () {
+        try { c.send(JSON.stringify({ t: 'full' })); } catch (e) {}
+        setTimeout(function () { try { c.close(); } catch (e) {} }, 500);
+      });
+      return;
+    }
+    bindConn(c);
+  });
+  p.on('error', function (err) {
+    if (peer !== p) return;
+    if (err && err.type === 'unavailable-id' && attempt < 5) {   // 코드 중복 -> 새 코드로 재시도
+      peer = null;
+      try { p.destroy(); } catch (e) {}
+      hostRoom(attempt + 1);
+      return;
+    }
+    netError(err);
+  });
+  p.on('disconnected', function () { if (peer === p && !p.destroyed) { try { p.reconnect(); } catch (e) {} } });
+}
+function joinRoom(code) {
+  roomCode = code;
+  let p;
+  try { p = new Peer(); } catch (e) { netError(e); return; }
+  peer = p;
+  p.on('open', function () {
+    if (peer !== p) return;
+    $('lobStat').textContent = '방 ' + code + ' 에 연결하는 중…';
+    bindConn(p.connect(NS + code, { reliable: true }));
+  });
+  p.on('error', function (err) { if (peer === p) netError(err); });
+  p.on('disconnected', function () { if (peer === p && !p.destroyed) { try { p.reconnect(); } catch (e) {} } });
+  clearTimeout(joinTimer);
+  joinTimer = setTimeout(function () {
+    if (G.mode === 'guest' && G.phase === 'lobby' && !(conn && conn.open)) {
+      backToMenu('연결 시간이 초과됐어요. 두 휴대폰을 같은 와이파이에 연결한 뒤 다시 시도해 보세요.');
+    }
+  }, 20000);
+}
+function bindConn(c) {
+  conn = c;
+  c.on('open', function () { if (conn !== c) return; clearTimeout(joinTimer); onConnected(); });
+  c.on('data', function (d) { if (conn === c) onData(d); });
+  c.on('close', function () { if (conn === c) onDisconnected(); });
+  c.on('error', function (e) { console.warn('conn error', e); });
+}
+function netError(err) {
+  if (G.mode !== 'host' && G.mode !== 'guest') return;
+  const t = err && err.type ? err.type : '';
+  if (conn && conn.open && G.phase !== 'lobby') { console.warn('peer error', t, err); return; }   // 게임 중엔 무시
+  let m = '연결 오류가 발생했어요 (' + (t || (err && err.message) || 'unknown') + ').';
+  if (t === 'peer-unavailable') m = '방을 찾을 수 없어요. 코드를 다시 확인해 주세요.';
+  else if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed') m = '중계 서버에 연결하지 못했어요. 인터넷 상태를 확인해 주세요.';
+  else if (t === 'browser-incompatible') m = '이 브라우저는 지원되지 않아요 (WebRTC 필요).';
+  backToMenu(m);
+}
+function lobbyWaiting() {
+  $('lobStat').textContent = '상대 휴대폰에서 같은 주소로 접속한 뒤 이 코드를 입력하세요.';
+  $('bStart').disabled = true;
+}
+function onConnected() {
+  if (G.mode === 'host') {
+    $('lobStat').textContent = '상대가 들어왔어요! 게임 시작을 누르세요.';
+    $('bStart').disabled = false;
+    sfx.beep();
+  } else {
+    $('lobStat').textContent = '연결 완료! 방장이 시작하기를 기다리는 중…';
+  }
+}
+function onDisconnected() {
+  if (G.mode !== 'host' && G.mode !== 'guest') return;
+  if (G.mode === 'host' && G.phase === 'lobby') {   // 대기실에서는 방을 유지
+    conn = null;
+    lobbyWaiting();
+    $('lobStat').textContent = '상대가 나갔어요. 다시 기다리는 중…';
+    return;
+  }
+  backToMenu('상대와 연결이 끊어졌어요.');
+}
+function onData(d) {
+  if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { return; } }
+  if (!d || typeof d !== 'object') return;
+  switch (d.t) {
+    case 'start':
+      if (G.mode === 'guest') { G.target = Math.max(1, Math.min(9, parseInt(d.target, 10) || 3)); startMatch(); }
+      break;
+    case 'hit': takeHit(Number(d.dmg) || 0); break;
+    case 'hp': G.oppHp = Math.max(0, Math.min(100, Number(d.hp) || 0)); renderHud(); break;
+    case 'dead': onOppDead(); break;
+    case 'rematch': if (G.phase === 'matchEnd') startMatch(); break;
+    case 'full': backToMenu('방이 이미 가득 찼어요.'); break;
+    case 'bye': onDisconnected(); break;
+    default: break;
+  }
+}
+
+/* ===== HUD ===== */
+function showPanel(id) {
+  const ids = ['pMenu', 'pLobby', 'pEnd', 'pPause'];
+  for (let i = 0; i < ids.length; i++) $(ids[i]).classList.toggle('on', ids[i] === id);
+}
+function showHud(on) { $('hud').style.display = on ? 'block' : 'none'; }
+function setBanner(a, b) { $('banner').textContent = a; $('bannerSub').textContent = b; }
+function toast(s) {
+  toastEl.textContent = s; toastEl.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { toastEl.classList.remove('on'); }, 1400);
+}
+function fmtTime(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const m = Math.floor(sec / 60), r = sec % 60;
+  return m + ':' + (r < 10 ? '0' : '') + r;
+}
+function renderHud() {
+  $('ammoTxt').textContent = G.clip + '/' + (G.mags * CLIP);
+  for (let i = 0; i < segEls.length; i++) segEls[i].classList.toggle('off', i >= G.clip);
+  hpFill.style.height = G.hp + '%';
+  hpFill.style.background = G.hp > 50 ? '#4ade80' : (G.hp > 25 ? '#facc15' : '#ef4444');
+  $('hpTxt').textContent = 'HP ' + G.hp;
+  $('oppFill').style.width = G.oppHp + '%';
+  $('score').textContent = G.mode === 'solo' ? ('연습 · KILLS ' + G.kills) : ('나 ' + G.myWins + ' : ' + G.oppWins + ' 상대');
+}
+function hurtFlash() {
+  hurtEl.style.transition = 'none'; hurtEl.style.opacity = '0.95';
+  void hurtEl.offsetWidth;
+  hurtEl.style.transition = 'opacity .7s ease-out';
+  hurtEl.style.opacity = G.hp <= 30 ? '0.35' : '0';   // 체력이 낮으면 화면이 계속 붉음
+}
+function hitMark() { crossEl.classList.add('hit'); setTimeout(function () { crossEl.classList.remove('hit'); }, 130); }
+function floatDmg(hit) {
+  const el = document.createElement('div');
+  el.className = hit.zone === 'head' ? 'dmg head' : 'dmg';
+  el.textContent = (hit.zone === 'head' ? 'HEADSHOT ' : '') + hit.dmg;
+  el.style.left = (46 + Math.random() * 8) + '%';
+  $('dmgLayer').appendChild(el);
+  setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 800);
+}
+function kickGun() {
+  gunEl.classList.remove('kick'); void gunEl.offsetWidth; gunEl.classList.add('kick');
+  flashEl.classList.add('on');
+  setTimeout(function () { flashEl.classList.remove('on'); }, 70);
+}
+function showScan(on, ratio) {
+  if (on !== scanShown) { scanShown = on; scanWrap.style.display = on ? 'block' : 'none'; }
+  if (on) scanFill.style.width = Math.round(Math.min(1, ratio) * 100) + '%';
+}
+function hintText() {
+  if (G.phase !== 'playing') return '';
+  if (!model) return 'AI 모델 로딩 중…';
+  if (G.clip === 0 && G.mags === 0) return sensorOK ? 'SCAN THE FLOOR FOR AMMO' : 'HOLD THE AMMO BUTTON';
+  return '';
+}
+
+/* ===== 게임 진행 ===== */
+function clearTimers() {
+  clearInterval(cdTimer); clearTimeout(nextTimer); clearTimeout(bannerTimer);
+  cdTimer = null; nextTimer = null; bannerTimer = null;
+}
+function setAim(on) {
+  on = !!on && G.phase === 'playing';
+  if (G.aiming === on) return;
+  G.aiming = on;
+  cam.style.transform = on ? 'scale(' + ZOOM + ')' : 'none';
+  crossEl.classList.toggle('ads', on);
+  gunEl.classList.toggle('ads', on);
+  $('btnAim').classList.toggle('act', on);
+  drawTargets();
+}
+function resetRound() {
+  clearTimeout(reloadTimer);
+  G.reloading = false; G.hp = 100; G.oppHp = 100; G.clip = CLIP; G.mags = START_MAGS; G.scan = 0; G.lastShot = 0;
+  setAim(false);
+  hurtEl.style.transition = 'none'; hurtEl.style.opacity = '0';
+  $('timer').textContent = '0:00';
+  renderHud();
+}
+function startMatch() {
+  G.myWins = 0; G.oppWins = 0; G.kills = 0;
+  showPanel(null);
+  startCountdown();
+}
+function startCountdown() {
+  clearTimers();
+  resetRound();
+  G.phase = 'countdown';
+  showHud(true);
+  let n = 3;
+  setBanner(String(n), 'GET READY');
+  sfx.beep();
+  cdTimer = setInterval(function () {
+    n--;
+    if (n > 0) { setBanner(String(n), 'GET READY'); sfx.beep(); return; }
+    clearInterval(cdTimer); cdTimer = null;
+    G.phase = 'playing'; G.roundStart = performance.now();
+    setBanner('FIGHT!', ''); sfx.go();
+    bannerTimer = setTimeout(function () { setBanner('', ''); }, 800);
+  }, 1000);
+}
+function fire() {
+  if (G.phase !== 'playing' || G.reloading) return;
+  const now = performance.now();
+  if (now - G.lastShot < FIRE_GAP) return;
+  G.lastShot = now;
+  if (G.clip <= 0) { sfx.empty(); if (G.mags > 0) reload(); return; }
+  G.clip--;
+  sfx.shot(); buzz(25); kickGun();
+  const hit = hitTest();
+  if (hit) {
+    sfx.hit(); hitMark(); floatDmg(hit);
+    if (G.mode === 'solo') dummyHit(hit.dmg); else send({ t: 'hit', dmg: hit.dmg });
+  }
+  if (G.clip === 0 && G.mags > 0) setTimeout(reload, 250);
+  else if (G.mags === 0 && G.clip > 0 && G.clip <= 3) toast('LOW AMMO');
+  renderHud();
+}
+function reload() {
+  if (G.phase !== 'playing' || G.reloading || G.mags <= 0 || G.clip >= CLIP) return;
+  G.reloading = true;
+  sfx.reload(); toast('RELOADING...');
+  reloadTimer = setTimeout(function () {
+    G.reloading = false;
+    if (G.phase !== 'playing') return;
+    G.mags--; G.clip = CLIP;
+    renderHud();
+  }, RELOAD_MS);
+}
+function dummyHit(dmg) {   // 혼자 연습: 가상의 상대 체력
+  G.oppHp = Math.max(0, G.oppHp - dmg);
+  if (G.oppHp <= 0) { G.kills++; toast('TARGET DOWN  x' + G.kills); G.oppHp = 100; }
+}
+function takeHit(dmg) {   // 상대가 나를 맞혔다고 알려옴
+  if (G.phase !== 'playing') return;
+  dmg = Math.max(0, Math.min(DMG.head, Math.round(dmg)));
+  G.hp = Math.max(0, G.hp - dmg);
+  hurtFlash(); sfx.hurt(); buzz([60, 40, 60]);
+  send({ t: 'hp', hp: G.hp });
+  renderHud();
+  if (G.hp <= 0) { G.oppWins++; send({ t: 'dead' }); endRound(false); }
+}
+function onOppDead() {
+  if (G.phase !== 'playing' && G.phase !== 'roundEnd' && G.phase !== 'matchEnd') return;
+  G.myWins++; G.oppHp = 0;
+  endRound(true);
+}
+function endRound(won) {
+  clearTimers();
+  clearTimeout(reloadTimer); G.reloading = false;
+  G.phase = 'roundEnd';
+  setAim(false);
+  renderHud();
+  if (G.myWins >= G.target || G.oppWins >= G.target) {
+    G.phase = 'matchEnd';
+    const draw = G.myWins === G.oppWins, win = G.myWins > G.oppWins;
+    $('endTitle').textContent = draw ? 'DRAW' : (win ? 'VICTORY' : 'DEFEAT');
+    $('endSub').textContent = '최종 스코어  ' + G.myWins + ' : ' + G.oppWins;
+    (win ? sfx.win : sfx.lose)();
+    setBanner('', '');
+    showPanel('pEnd');
+  } else {
+    setBanner(won ? 'ROUND WIN' : 'YOU DIED', G.myWins + ' : ' + G.oppWins);
+    (won ? sfx.win : sfx.lose)();
+    nextTimer = setTimeout(startCountdown, 3500);
+  }
+}
+function backToMenu(msg) {
+  clearTimers(); clearTimeout(reloadTimer); clearTimeout(joinTimer);
+  G.reloading = false; G.mode = null; G.phase = 'menu';
+  setAim(false);
+  netCleanup();
+  showHud(false); setBanner('', '');
+  showPanel('pMenu');
+  $('menuErr').textContent = msg || '';
+}
+function leave() { send({ t: 'bye' }); backToMenu(''); }
+
+// 0.1초마다: 타이머, 바닥 스캔(탄창 줍기), 안내 문구
+function tick() {
+  const now = performance.now(), dt = Math.min(0.3, (now - lastTick) / 1000);
+  lastTick = now;
+  if (G.phase === 'playing') {
+    $('timer').textContent = fmtTime((now - G.roundStart) / 1000);
+    $('btnScan').style.display = sensorOK ? 'none' : 'flex';   // 센서가 없으면 AMMO 버튼으로 대체
+    const down = sensorOK ? downness > 0.75 : manualScan;
+    if (down && G.mags < MAX_MAGS && !G.reloading) {
+      G.scan += dt;
+      showScan(true, G.scan / SCAN_SEC);
+      if (G.scan >= SCAN_SEC) {
+        G.scan = 0; G.mags++;
+        sfx.pickup(); buzz(40); toast('+1 MAGAZINE');
+        renderHud();
+        if (G.clip === 0) reload();
+      }
+    } else { G.scan = 0; showScan(false, 0); }
+  } else { G.scan = 0; showScan(false, 0); }
+  const h = hintText();
+  if (hintEl.textContent !== h) hintEl.textContent = h;
+}
+
+/* ===== 입력 ===== */
+function hold(el, down, up) {
+  el.addEventListener('pointerdown', function (e) { e.preventDefault(); initAudio(); el.classList.add('act'); down(); });
+  const end = function () { el.classList.remove('act'); if (up) up(); };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('pointerleave', end);
+  el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+}
+hold($('btnFire'), fire, null);
+hold($('btnAim'), function () { setAim(true); }, function () { setAim(false); });
+hold($('btnReload'), reload, null);
+hold($('btnScan'), function () { manualScan = true; }, function () { manualScan = false; });
+
+window.addEventListener('keydown', function (e) {
+  if (e.target && e.target.tagName === 'INPUT') return;
+  if (e.code === 'Space') { e.preventDefault(); fire(); }
+  else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') setAim(true);
+  else if (e.code === 'KeyR') reload();
+  else if (e.code === 'KeyF') manualScan = true;
+});
+window.addEventListener('keyup', function (e) {
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') setAim(false);
+  else if (e.code === 'KeyF') manualScan = false;
+});
+
+async function keepAwake() {
+  try { if (navigator.wakeLock && navigator.wakeLock.request) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible' && G.mode) keepAwake();
+});
+
+async function enter(mode, code) {
+  if (entering) return;
+  if (mode !== 'solo' && typeof Peer === 'undefined') {
+    $('menuErr').textContent = '네트워크 라이브러리를 불러오지 못했어요. 인터넷 연결 확인 후 새로고침해 주세요.';
+    return;
+  }
+  entering = true;
+  $('menuErr').textContent = '';
+  initAudio();
+  try {
+    await askMotion();
+    await startCamera();
+  } catch (e) {
+    entering = false;
+    $('menuErr').textContent = camErrText(e);
+    return;
+  }
+  entering = false;
+  loadModel();
+  keepAwake();
+  G.mode = mode;
+  if (mode === 'solo') { startMatch(); return; }
+  G.phase = 'lobby';
+  const host = mode === 'host';
+  $('lobTitle').textContent = host ? '방 만드는 중…' : '방 참가';
+  $('lobCode').textContent = host ? '····' : code;
+  $('lobStat').textContent = '서버에 연결하는 중…';
+  $('hostOpts').style.display = host ? '' : 'none';
+  $('bStart').style.display = host ? '' : 'none';
+  $('bStart').disabled = true;
+  $('bShare').style.display = host ? '' : 'none';
+  showPanel('pLobby');
+  if (host) hostRoom(0); else joinRoom(code);
+}
+
+$('bHost').addEventListener('click', function () { enter('host', ''); });
+$('bJoin').addEventListener('click', function () {
+  const code = $('inCode').value.replace(/[^0-9]/g, '');
+  if (code.length !== 4) { $('menuErr').textContent = '방 코드 4자리를 입력해 주세요.'; return; }
+  enter('guest', code);
+});
+$('bSolo').addEventListener('click', function () { enter('solo', ''); });
+
+$('bStart').addEventListener('click', function () {
+  if (!(conn && conn.open)) return;
+  G.target = parseInt($('selTarget').value, 10) || 3;
+  send({ t: 'start', target: G.target });
+  startMatch();
+});
+$('bShare').addEventListener('click', function () {
+  const url = window.location.origin + window.location.pathname + '?room=' + roomCode;
+  if (navigator.share) {
+    navigator.share({ title: 'AR DUEL', text: '방 코드 ' + roomCode, url: url }).catch(function () {});
+  } else if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(function () { $('lobStat').textContent = '초대 링크를 복사했어요.'; }).catch(function () {});
+  } else {
+    window.prompt('이 주소를 상대에게 보내세요', url);
+  }
+});
+$('bLobBack').addEventListener('click', leave);
+$('bEndBack').addEventListener('click', leave);
+$('bRematch').addEventListener('click', function () {
+  if (G.phase !== 'matchEnd') return;
+  if (G.mode === 'solo') { startMatch(); return; }
+  if (!(conn && conn.open)) { backToMenu('상대와 연결이 끊어졌어요.'); return; }
+  send({ t: 'rematch' });
+  startMatch();
+});
+$('btnMenu').addEventListener('click', function () { showPanel('pPause'); });
+$('bResume').addEventListener('click', function () { showPanel(null); });
+$('bQuit').addEventListener('click', leave);
+$('bFull').addEventListener('click', function () {
+  try {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {});
+  } catch (e) {}
+});
+
+/* ===== 시작 ===== */
+const qRoom = new URLSearchParams(window.location.search).get('room');
+if (qRoom) $('inCode').value = qRoom.replace(/[^0-9]/g, '').slice(0, 4);
+if (!window.isSecureContext) $('menuErr').textContent = 'HTTPS 주소가 아니라서 카메라가 동작하지 않을 수 있어요.';
+renderHud();
+setInterval(tick, 100);
+loadModel();
+
+})();
+</script>
+</body>
+</html>
